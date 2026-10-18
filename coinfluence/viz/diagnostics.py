@@ -563,7 +563,6 @@ def plot_dr_weights(df, lambda_switch=None):
         lambda_switch = config.LAMBDA_SWITCH
 
     index = {"00": 0, "10": 1, "01": 2, "11": 3}
-    ref_col = index[config.REF_CELL]
     c = df["cell"].map(index).values
     x = df[["X"]].values
 
@@ -575,12 +574,16 @@ def plot_dr_weights(df, lambda_switch=None):
     model.fit(x, c)
     proba = np.clip(model.predict_proba(x), 1e-8, 1.0)
     e_obs = proba[np.arange(len(c)), c]
-    weights = proba[:, ref_col] / e_obs
+    weights = (
+        1.0 / e_obs
+        if config.ESTIMAND_REFERENCE == "uniform_x"
+        else proba[:, index[config.REF_CELL]] / e_obs
+    )
     switched_off = e_obs <= lambda_switch
 
     fig, axes = plt.subplots(2, 4, figsize=(20, 8))
     fig.suptitle(
-        f"Poids du doublement robuste | part désactivée : "
+        f"Poids DR (cible={'uniforme sur X' if config.ESTIMAND_REFERENCE == 'uniform_x' else 'C' + config.REF_CELL}) | part désactivée : "
         f"{switched_off.mean():.1%}",
         fontsize=12,
     )

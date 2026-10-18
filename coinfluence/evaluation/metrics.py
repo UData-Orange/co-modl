@@ -94,6 +94,8 @@ def compute_metrics(df) -> pd.DataFrame:
     base_keys = [
         "delta_cible", "lambda_00", "lambda_10", "lambda_01", "lambda_11",
     ]
+    if "reference_target" in df.columns:
+        base_keys.insert(0, "reference_target")
     keys = (["N_used"] + base_keys) if "N_used" in df.columns else base_keys
 
     for key_values, group in df.groupby(keys):

@@ -222,6 +222,7 @@ config  <-  criterion  <-  estimators  <-  evaluation  <-  pipeline  <-  viz
 | `CO_TREATMENTS` | `list[str]` | `['00', '10', '01', '11']` |
 | `CELLS` | `list[str]` | alias de `CO_TREATMENTS` |
 | `REF_CELL` | `str` | co-traitement de référence, `'11'` |
+| `ESTIMAND_REFERENCE` | `str` | `'cell'` (historique, `REF_CELL`) ou `'uniform_x'` (loi uniforme sur [0, 1]) |
 | `METHODS` | `list[str]` | estimateurs de la comparaison globale |
 | `LOCAL_METHODS` | `list[str]` | estimateurs de l'évaluation locale |
 | `METHOD_PRIORS` | `dict[str, str]` | prior de chaque variante CO-MODL |
@@ -591,6 +592,7 @@ Modifiables par `config.NOM = valeur` avant tout appel.
 | Paramètre | Défaut | Effet |
 |---|---|---|
 | `REF_CELL` | `'11'` | co-traitement de référence — **change l'estimande** |
+| `ESTIMAND_REFERENCE` | `'cell'` | cible de l'estimande ; `'uniform_x'` adapte le générateur et les estimateurs à X uniforme |
 | `LAMBDA_SWITCH` | 0.2 | seuil de commutation du doublement robuste |
 | `COVARIATE_CONTINUOUS` | `True` | prior par défaut si `prior_mode` absent |
 | `AGGLO_N_STARTS` | 5 | départs de l'agglomération ; ramené à 1 en mode intervalles |
@@ -705,8 +707,12 @@ niveau devient coûteuse.
 
 ### Changer la population de référence
 
-`config.REF_CELL` suffit, mais **cela change l'estimande** : les résultats sous
-deux références différentes ne sont pas comparables.
+`config.ESTIMAND_REFERENCE = "uniform_x"` cible une loi uniforme sur X et
+adapte la calibration de vérité, DR, homogénéisation et pondération des
+estimateurs par partition. Le mode par défaut `"cell"` conserve le comportement
+historique ; `config.REF_CELL` choisit alors la cellule cible. Les résultats
+obtenus sous des cibles différentes ne sont pas directement comparables. La
+configuration explicite accepte également `SimConfig(estimand_reference="uniform_x")`.
 
 ### Ajouter une forme de profil
 

@@ -135,7 +135,7 @@ def plot_densities(q_cells, pi_cells, rho_ref, lambdas, I=None):
     fig, axes = plt.subplots(1, 3, figsize=(18, 5))
     fig.suptitle(
         f"Mécanisme de biais | lambda = {lambdas} | "
-        f"référence = C{config.REF_CELL}",
+        f"référence = {'uniforme sur X' if config.ESTIMAND_REFERENCE == 'uniform_x' else 'C' + config.REF_CELL}",
         fontsize=12,
     )
 
@@ -148,7 +148,11 @@ def plot_densities(q_cells, pi_cells, rho_ref, lambdas, I=None):
     axes[0].set_title("Densité spatiale par co-traitement")
     axes[1].set_title("Composition en co-traitements par zone")
     axes[2].bar(centers, rho_ref, width=0.9 / I, color="#c0392b", alpha=0.8)
-    axes[2].set_title(f"Distribution de référence (C{config.REF_CELL})")
+    axes[2].set_title(
+        "Distribution de référence (uniforme sur X)"
+        if config.ESTIMAND_REFERENCE == "uniform_x"
+        else f"Distribution de référence (C{config.REF_CELL})"
+    )
 
     for ax in axes:
         ax.set_xlabel("X (centre de zone)")

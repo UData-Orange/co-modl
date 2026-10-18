@@ -22,7 +22,7 @@ import pandas as pd
 from scipy.stats import ks_2samp
 
 from .. import config
-from .naive import compute_delta_add, ref_count
+from .naive import compute_delta_add, deltas_with_imputation, ref_count
 
 __all__ = ["estimate_homo", "imbalance_diagnostic"]
 
@@ -119,10 +119,43 @@ def estimate_homo(
     forme de mise en œuvre de l'hypothèse de positivité : là où un
     co-traitement n'existe pas, rien n'est estimable, et la méthode l'admet
     plutôt que d'extrapoler.
+
+    Sous la référence ``uniform_x``, c'est l'exception : la moyenne de ``Y`` d'un
+    co-traitement absent d'une zone est imputée par sa moyenne sur les zones où
+    il est présent.
     """
 
     cells = config.CO_TREATMENTS
     pop = df.copy()
+
+    if config.ESTIMAND_REFERENCE == "uniform_x":
+        # The generator zones have equal mass under uniform X. Balance all
+        # treatment arms within each zone and average valid zone contrasts
+        # equally, rather than using C11 counts as target weights.
+        # Cellule vide dans une zone : sa moyenne est imputée par celle du même
+        # co-traitement sur les zones où il est présent.
+        if "zi" in pop.columns:
+            zone_index = pop["zi"].to_numpy(dtype=int)
+        else:
+            zone_index = np.clip(
+                (pop["X"].to_numpy() * config.I).astype(int),
+                0, config.I - 1,
+            )
+        means = []
+        for zone in range(config.I):
+            stratum = pop.iloc[np.flatnonzero(zone_index == zone)]
+            groups = {ab: stratum[stratum["cell"] == ab] for ab in cells}
+            sizes = [len(g) for g in groups.values() if len(g) > 0]
+            n_balanced = min(sizes) if sizes else 0
+            means.append([
+                groups[ab].sample(
+                    n=n_balanced, replace=False,
+                    random_state=int(rng.integers(1e9)),
+                )["Y"].mean() if len(groups[ab]) > 0 else np.nan
+                for ab in cells
+            ])
+        deltas = deltas_with_imputation(means, np.ones(config.I))
+        return float(deltas.mean()) if np.all(np.isfinite(deltas)) else np.nan
 
     def _groupes(population, cov):
         """Renvoie None si un co-traitement est trop peu peuplé.

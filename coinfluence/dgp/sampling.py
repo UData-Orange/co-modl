@@ -35,7 +35,7 @@ from .surfaces import (
 )
 from .densities import make_q_ref, make_q_cells, make_pi_cells, make_rho_ref
 
-__all__ = ["simulate_population", "make_scenario"]
+__all__ = ["simulate_population", "make_scenario", "draw_truth"]
 
 
 def simulate_population(N, truth, pi_cells, I, rng, x_categorical=None):
@@ -114,7 +114,31 @@ def simulate_population(N, truth, pi_cells, I, rng, x_categorical=None):
     })
 
 
-def make_scenario(delta_cible, lambdas, rng, tries=12, n=None, I=None):
+def draw_truth(delta_cible, seed, I=None, tries=12):
+    """Table de vérité déterministe pour une graine, calibrée sur l'uniforme.
+
+    Permet de partager la même vérité entre plusieurs scénarios (voir
+    ``truth0`` de :func:`make_scenario`). Même règle de reprise que
+    :func:`make_scenario` : le masque de zéros est désactivé à la dernière
+    tentative.
+    """
+    I = config.I if I is None else I
+    rng = np.random.default_rng(seed)
+    for attempt in range(tries):
+        try:
+            return make_truth_table(
+                delta_cible, make_q_ref(I), I, rng,
+                pi_zero=None if attempt < tries - 1 else 0.0,
+            )
+        except ValueError:
+            continue
+    raise RuntimeError(
+        f"vérité impossible pour delta_cible={delta_cible} après {tries} tentatives."
+    )
+
+
+def make_scenario(delta_cible, lambdas, rng, tries=12, n=None, I=None,
+                  truth0=None):
     """Génère un scénario complet : vérité, densités, référence, population.
 
     La calibration peut échouer lorsque les surfaces sortent de [0, 1] ; on
@@ -135,6 +159,9 @@ def make_scenario(delta_cible, lambdas, rng, tries=12, n=None, I=None):
         Taille de population. Par défaut :data:`coinfluence.config.N`.
     I : int, optional
         Nombre de zones. Par défaut :data:`coinfluence.config.I`.
+    truth0 : dict, optional
+        Table de vérité imposée (voir :func:`draw_truth`) : elle n'est plus
+        tirée, ce qui donne la même vérité à plusieurs vecteurs de lambdas.
 
     Returns
     -------
@@ -162,14 +189,14 @@ def make_scenario(delta_cible, lambdas, rng, tries=12, n=None, I=None):
     for attempt in range(tries):
         pi_zero = None if attempt < tries - 1 else 0.0
         try:
-            truth0 = make_truth_table(
+            t0 = truth0 if truth0 is not None else make_truth_table(
                 delta_cible, rho_unif, I, rng, pi_zero=pi_zero
             )
-            q_cells = make_q_cells(config.ALPHA, lambdas, I, rng, truth0)
+            q_cells = make_q_cells(config.ALPHA, lambdas, I, rng, t0)
             pi_cells = make_pi_cells(q_cells, I)
             rho_ref = make_rho_ref(pi_cells, I)
             truth = recalibrate_truth_to_rho_ref(
-                truth0, delta_cible, rho_ref, I
+                t0, delta_cible, rho_ref, I
             )
             df = simulate_population(n, truth, pi_cells, I, rng)
             return truth, pi_cells, rho_ref, df

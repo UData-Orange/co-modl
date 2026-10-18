@@ -88,7 +88,7 @@ def zone_surface_from_truth(truth: dict, fname: str, I: int) -> np.ndarray:
     return eval_func(truth, fname, x)
 
 
-def make_q_cells(alpha, lambdas, I, rng, truth, eta=None):
+def make_q_cells(alpha, lambdas, I, rng, truth, eta=None, q_min_rel=None):
     """Densités de covariable par co-traitement, biaisées et orientées.
 
     L'orientation suit une logique de ciblage réaliste : le co-traitement
@@ -112,6 +112,11 @@ def make_q_cells(alpha, lambdas, I, rng, truth, eta=None):
         Table de vérité, utilisée pour orienter le biais.
     eta : float, optional
         Exposant d'orientation. Par défaut :data:`coinfluence.config.ETA`.
+    q_min_rel : float, optional
+        Plancher relatif : chaque ``q_ab(z)`` est garanti supérieur ou égal à
+        ``q_min_rel / I`` (densité uniforme = 1 / I). Par défaut
+        :data:`coinfluence.config.Q_MIN_REL`. Sans plancher, le tirage de
+        Dirichlet donne des ``q_ab(z)`` quasi nuls et des cellules vides.
 
     Returns
     -------
@@ -130,6 +135,7 @@ def make_q_cells(alpha, lambdas, I, rng, truth, eta=None):
     True
     """
     eta = config.ETA if eta is None else eta
+    q_min_rel = config.Q_MIN_REL if q_min_rel is None else q_min_rel
     q_ref = make_q_ref(I)
     p00 = zone_surface_from_truth(truth, "p00", I)
     p10 = zone_surface_from_truth(truth, "p10", I)
@@ -145,7 +151,9 @@ def make_q_cells(alpha, lambdas, I, rng, truth, eta=None):
     for ab in config.CO_TREATMENTS:
         w = weights[ab] / weights[ab].mean()
         q_bias = rng.dirichlet(alpha * w)
-        q_cells[ab] = (1.0 - lambdas[ab]) * q_ref + lambdas[ab] * q_bias
+        q = (1.0 - lambdas[ab]) * q_ref + lambdas[ab] * q_bias
+        # Mélange avec l'uniforme : plancher exact et somme conservée.
+        q_cells[ab] = (1.0 - q_min_rel) * q + q_min_rel * q_ref
     return q_cells
 
 
@@ -204,7 +212,9 @@ def make_rho_ref(pi_cells, I, ref=None):
     I : int
         Nombre de zones.
     ref : str, optional
-        Co-traitement de référence. Par défaut :data:`coinfluence.config.REF_CELL`.
+        Co-traitement explicite. S'il est fourni, il prend priorité sur
+        ``ESTIMAND_REFERENCE`` ; sinon le mode uniforme retourne une masse
+        égale sur les zones et le mode historique utilise ``REF_CELL``.
 
     Returns
     -------
@@ -219,6 +229,8 @@ def make_rho_ref(pi_cells, I, ref=None):
     >>> float(np.round(r.sum(), 12))
     1.0
     """
+    if ref is None and config.ESTIMAND_REFERENCE == "uniform_x":
+        return make_q_ref(I)
     if ref is None:
         ref = config.REF_CELL
     r = pi_cells[ref].astype(float).copy()

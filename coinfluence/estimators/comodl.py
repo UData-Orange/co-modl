@@ -672,14 +672,30 @@ def estimate_grouping_comodl(
     if fit is None:
         return np.nan
 
-    ref_name = CELL_NAME[config.REF_CELL]
     deltas, weights = [], []
-    for group in fit["groups"]:
+    covered_mass = 0.0
+    for group, group_members in zip(fit["groups"], fit["members"]):
         delta = delta_pooled(group, best_partition(group))
-        weight = group[0].get(ref_name, 0) + group[1].get(ref_name, 0)
+        if config.ESTIMAND_REFERENCE == "uniform_x":
+            edges = np.asarray(cuts["X"], dtype=float)
+            weight = sum(
+                max(
+                    0.0,
+                    min(1.0, edges[fit["valid"][k] + 1])
+                    - max(0.0, edges[fit["valid"][k]]),
+                )
+                for k in group_members
+            )
+        else:
+            ref_name = CELL_NAME[config.REF_CELL]
+            weight = group[0].get(ref_name, 0) + group[1].get(ref_name, 0)
         if delta is not None and not np.isnan(delta) and weight > 0:
             deltas.append(delta)
             weights.append(weight)
+            if config.ESTIMAND_REFERENCE == "uniform_x":
+                covered_mass += weight
+    if config.ESTIMAND_REFERENCE == "uniform_x" and not np.isclose(covered_mass, 1.0):
+        return np.nan
     return weighted_mean_by_ref(deltas, weights)
 
 

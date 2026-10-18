@@ -33,6 +33,7 @@ __all__ = [
     "CO_TREATMENTS",
     "CELLS",
     "REF_CELL",
+    "ESTIMAND_REFERENCE",
     "MARGINS",
     "COLORS",
     "METHODS",
@@ -54,6 +55,10 @@ CELLS: list[str] = CO_TREATMENTS
 
 #: Co-traitement servant de population de référence pour l'estimande.
 REF_CELL: str = "11"
+
+# ``cell`` preserves the historical REF_CELL target; ``uniform_x`` targets
+# the uniform distribution over X in [0, 1].
+ESTIMAND_REFERENCE: str = "cell"
 
 #: Tailles relatives des quatre co-traitements dans la population générée.
 MARGINS: dict[str, float] = {"00": 0.25, "10": 0.25, "01": 0.25, "11": 0.25}
@@ -124,6 +129,7 @@ CI_MODE = "normal"        #: l'intervalle de confiance est calculé directement 
                           #"normal" (approximation) ou "percentile"
 ALPHA = 0.2               #: concentration Dirichlet du biais
 ETA = 3                   #: orientation du biais vers la réponse (0 = non orienté)
+Q_MIN_REL = 0.05          #: plancher garanti q_ab(z) >= Q_MIN_REL / I (0 = aucun plancher)
 
 MU_00 = 0.3
 MU_10 = 0.3
@@ -207,6 +213,9 @@ class SimConfig:
         Degré maximal des polynômes de Legendre décalés.
     ref_cell : str
         Co-traitement définissant la population de référence.
+    estimand_reference : {'cell', 'uniform_x'}
+        Population cible de l'estimande. ``cell`` conserve ``ref_cell`` ;
+        ``uniform_x`` cible la loi uniforme sur [0, 1].
     lambda_switch : float
         Seuil de propension en deçà duquel la correction IPW est désactivée.
     pi_zero : float
@@ -248,6 +257,7 @@ class SimConfig:
     poly_degree: int = POLY_DEGREE
     fine_grid: int = FINE_GRID
     ref_cell: str = REF_CELL
+    estimand_reference: str = ESTIMAND_REFERENCE
     margins: dict[str, float] = field(default_factory=lambda: dict(MARGINS))
     lambda_switch: float = LAMBDA_SWITCH
     pi_zero: float = PI_ZERO
@@ -267,6 +277,11 @@ class SimConfig:
             raise ValueError(
                 f"ref_cell doit être l'un de {CO_TREATMENTS}, reçu "
                 f"{self.ref_cell!r}"
+            )
+        if self.estimand_reference not in ("cell", "uniform_x"):
+            raise ValueError(
+                "estimand_reference doit valoir 'cell' ou 'uniform_x', reçu "
+                f"{self.estimand_reference!r}"
             )
         if not 0.0 <= self.pi_zero < 1.0:
             raise ValueError(f"pi_zero doit être dans [0, 1[, reçu {self.pi_zero}")
@@ -288,7 +303,9 @@ class SimConfig:
         return (
             f"I={self.n_zones} zones | N={self.n_individuals:,} | "
             f"S={self.n_replications} | B={self.n_bootstrap} | "
-            f"eta={self.eta} | ref=C{self.ref_cell} | prior={prior}"
+            f"eta={self.eta} | ref="
+            f"{'uniforme sur X' if self.estimand_reference == 'uniform_x' else f'C{self.ref_cell}'} | "
+            f"prior={prior}"
         )
 
 

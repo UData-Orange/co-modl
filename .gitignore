@@ -1,0 +1,7 @@
+# Répertoire de travail local, à ne pas versionner.
+/orange/
+/etude/
+
+# Cache Python
+__pycache__/
+*.py[cod]

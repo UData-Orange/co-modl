@@ -72,7 +72,10 @@ def plot_rmse(metrics):
     """
     aggregated = _aggregate(metrics, "rmse", config.METHODS)
     fig, axes, deltas = _panels(
-        metrics, f"RMSE globale (référence = C{config.REF_CELL})"
+        metrics,
+        "RMSE globale (référence = uniforme sur X)"
+        if config.ESTIMAND_REFERENCE == "uniform_x"
+        else f"RMSE globale (référence = C{config.REF_CELL})",
     )
     for ax, delta in zip(axes, deltas):
         subset = aggregated[np.isclose(aggregated["delta_cible"], delta)]

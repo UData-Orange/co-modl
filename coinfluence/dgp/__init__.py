@@ -14,7 +14,7 @@ from .surfaces import (
 from .densities import (
     make_q_ref, make_q_cells, make_pi_cells, make_rho_ref,
 )
-from .sampling import simulate_population, make_scenario
+from .sampling import simulate_population, make_scenario, draw_truth
 from .shapes import (
     SHAPES, make_shaped_truth, n_boundaries,
     square, staircase, step, sine, ramp, spike, blocks, random_blocks,
@@ -24,7 +24,7 @@ __all__ = [
     "recalibrate_truth_to_rho_ref", "eval_func", "true_delta_zone_means",
     "true_sign_segments", "true_global_delta", "get_p_ab_vec",
     "make_q_ref", "make_q_cells", "make_pi_cells", "make_rho_ref",
-    "simulate_population", "make_scenario",
+    "simulate_population", "make_scenario", "draw_truth",
     "SHAPES", "make_shaped_truth", "n_boundaries",
     "square", "staircase", "step", "sine", "ramp", "spike", "blocks",
     "random_blocks",

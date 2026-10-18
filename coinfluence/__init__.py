@@ -37,9 +37,13 @@ True
 __version__ = "1.0.0"
 
 from . import config
-from .config import SimConfig, CO_TREATMENTS, REF_CELL, METHODS, LOCAL_METHODS
+from .config import (
+    SimConfig, CO_TREATMENTS, REF_CELL, ESTIMAND_REFERENCE, METHODS,
+    LOCAL_METHODS,
+)
 
 __all__ = [
     "__version__", "config", "SimConfig", "CO_TREATMENTS", "REF_CELL",
+    "ESTIMAND_REFERENCE",
     "METHODS", "LOCAL_METHODS",
 ]

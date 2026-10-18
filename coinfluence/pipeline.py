@@ -40,15 +40,43 @@ import numpy as np
 import pandas as pd
 
 from . import config
-from .dgp import make_scenario, true_delta_zone_means, true_global_delta, eval_func
+from .dgp import (
+    draw_truth, make_scenario, true_delta_zone_means, true_global_delta, eval_func,
+)
 from .estimators import (
     compute_dr_weights_and_mu, estimate_dr, estimate_grouping_comodl,
     estimate_homo, estimate_naive, estimate_simple_comodl,
     fit_grouping_comodl, modl_cuts, modl_target,
 )
+from .estimators.discretization import labels_from_cuts
 from .evaluation import evaluate_on_true_zones, local_proj_all, local_rmse_all
 
 logger = logging.getLogger(__name__)
+
+
+def empty_cell_stats(df, cuts, I) -> dict:
+    """Cellules (co-traitement, partie) vides, par zone génératrice et par région MODL."""
+    cell_idx = df["cell"].map({ab: k for k, ab in enumerate(config.CO_TREATMENTS)})
+    cell_idx = cell_idx.to_numpy(dtype=int)
+
+    def table(part, n_parts):
+        counts = np.zeros((len(config.CO_TREATMENTS), n_parts), dtype=int)
+        ok = part >= 0
+        np.add.at(counts, (cell_idx[ok], part[ok]), 1)
+        return counts
+
+    zone = table(df["zi"].to_numpy(dtype=int), I)
+    out = {
+        "n_cells_zone": int(zone.size),
+        "n_empty_zone": int((zone == 0).sum()),
+        "min_count_zone": int(zone.min()),
+        "n_cells_region": np.nan, "n_empty_region": np.nan,
+    }
+    if cuts is not None:
+        region = table(labels_from_cuts(df, cuts), len(cuts["X"]) - 1)
+        out["n_cells_region"] = int(region.size)
+        out["n_empty_region"] = int((region == 0).sum())
+    return out
 
 __all__ = [
     "estimate_all",
@@ -275,7 +303,11 @@ def run_one_scenario(args) -> dict:
     Parameters
     ----------
     args : tuple
-        ``(delta_cible, lambdas)`` ou ``(delta_cible, lambdas, n)``.
+        ``(delta_cible, lambdas)``, ``(delta_cible, lambdas, n)`` ou
+        ``(delta_cible, lambdas, n, seed)`` ou ``(..., seed, truth_seed)``.
+        Sans graine, le tirage est non reproductible. Avec ``truth_seed``, la
+        table de vérité vient de :func:`~coinfluence.dgp.draw_truth` et est donc
+        identique pour tous les vecteurs de lambdas partageant cette graine.
 
     Returns
     -------
@@ -289,10 +321,18 @@ def run_one_scenario(args) -> dict:
     n_override = args[2] if len(args) > 2 else None
     n_used = config.N if n_override is None else n_override
     I = config.I
-    rng = np.random.default_rng()
+    seed = args[3] if len(args) > 3 else None
+    truth_seed = args[4] if len(args) > 4 else None
+    rng = np.random.default_rng(seed)
+    if seed is not None:
+        np.random.seed(seed % 2**32)  # KFold du doublement robuste (random_state=None)
 
+    truth0 = (
+        None if truth_seed is None
+        else draw_truth(delta_cible, truth_seed, I)
+    )
     truth, pi_cells, rho_ref, df = make_scenario(
-        delta_cible, lambdas, rng, n=n_override, I=I
+        delta_cible, lambdas, rng, n=n_override, I=I, truth0=truth0
     )
     d_true = true_global_delta(truth, rho_ref, I)
 
@@ -322,7 +362,11 @@ def run_one_scenario(args) -> dict:
             projections = local_proj_all(
                 df, cuts, I, rng=rng, shared=shared, dr=dr
             )
-            ref_per_zone = _ref_count_by_zone(df, I)
+            ref_per_zone = (
+                _ref_count_by_zone(df, I)
+                if config.ESTIMAND_REFERENCE == "cell"
+                else np.ones(I, dtype=float)
+            )
             for method, vector in projections.items():
                 error = np.asarray(vector, float) - d_true_zones
                 mask = (ref_per_zone > 0) & np.isfinite(error)
@@ -337,6 +381,9 @@ def run_one_scenario(args) -> dict:
 
     zone_perm = truth.get("zone_perm")
     record = {
+        "reference_target": (
+            config.REF_CELL if config.ESTIMAND_REFERENCE == "cell" else "uniform_x"
+        ),
         "delta_cible": delta_cible,
         "N_used": n_used,
         "lambda_00": lambdas["00"], "lambda_10": lambdas["10"],
@@ -346,6 +393,7 @@ def run_one_scenario(args) -> dict:
         "prior_mode": config.METHOD_PRIORS.get("grouping_comodl"),
         "zone_perm": zone_perm.tolist() if zone_perm is not None else None,
         "dtrue_zones": d_true_zones.tolist(),
+        **empty_cell_stats(df, cuts, I),
     }
 
     for m in config.METHODS:
@@ -457,7 +505,7 @@ def run_experiment(deltas=None, n_replications=None, n_workers=None):
         f"Lancement : {len(tasks)} tâches | {len(scenarios)} configurations | "
         f"{n_replications} réplications | I={config.I} zones | "
         f"N={config.N:,} | S={config.S} | B={config.B} | eta={config.ETA} | "
-        f"ref=C{config.REF_CELL}"
+        f"ref={'C' + config.REF_CELL if config.ESTIMAND_REFERENCE == 'cell' else 'uniform_x'}"
         )
 
     records, errors = [], []

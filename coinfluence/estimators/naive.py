@@ -29,6 +29,8 @@ from .. import config
 
 __all__ = [
     "compute_delta_add",
+    "cell_means",
+    "deltas_with_imputation",
     "estimate_naive",
     "weighted_mean_by_ref",
     "ref_count",
@@ -97,6 +99,54 @@ def compute_delta_add(df, weight_col=None):
     return p["11"] - p["10"] - p["01"] + p["00"]
 
 
+def cell_means(df_sub) -> np.ndarray:
+    """Moyenne de ``Y`` par co-traitement (ordre ``CO_TREATMENTS``), ``nan`` si vide."""
+    return np.array([
+        df_sub.loc[df_sub["cell"] == ab, "Y"].mean()
+        if (df_sub["cell"] == ab).any() else np.nan
+        for ab in config.CO_TREATMENTS
+    ])
+
+
+def deltas_with_imputation(means, weights) -> np.ndarray:
+    """Interaction par partie, avec imputation des cellules vides.
+
+    Une moyenne manquante (cellule vide) est remplacée par la moyenne du même
+    co-traitement sur les parties où il est présent, pondérée par ``weights``.
+
+    Parameters
+    ----------
+    means : array_like, shape (n_parties, 4)
+        Moyennes de ``Y`` par partie et co-traitement, ``nan`` si vide.
+    weights : array_like, shape (n_parties,)
+        Masse de chaque partie.
+
+    Returns
+    -------
+    ndarray
+        Une interaction par partie ; ``nan`` si un co-traitement est vide
+        partout.
+
+    Examples
+    --------
+    >>> m = [[0.2, 0.2, 0.2, 0.5], [0.4, 0.4, 0.4, np.nan]]
+    >>> np.round(deltas_with_imputation(m, [1, 1]), 4).tolist()
+    [0.3, 0.1]
+    """
+    means = np.asarray(means, dtype=float).reshape(-1, len(config.CO_TREATMENTS))
+    w = np.asarray(weights, dtype=float)[:, None]
+    present = ~np.isnan(means)
+    num = np.where(present, means, 0.0) * w
+    den = present * w
+    fill = np.full(means.shape[1], np.nan)
+    np.divide(num.sum(axis=0), den.sum(axis=0), out=fill,
+              where=den.sum(axis=0) > 0)
+    full = np.where(present, means, fill)
+    i00, i10, i01, i11 = (config.CO_TREATMENTS.index(ab)
+                          for ab in ("00", "10", "01", "11"))
+    return full[:, i11] - full[:, i10] - full[:, i01] + full[:, i00]
+
+
 def estimate_naive(df) -> float:
     """Estimateur naïf global.
 
@@ -141,3 +191,13 @@ def weighted_mean_by_ref(deltas, weights) -> float:
     if not ok.any() or weights[ok].sum() <= 0:
         return np.nan
     return float(np.dot(deltas[ok], weights[ok]) / weights[ok].sum())
+
+
+def uniform_interval_mass(cuts, region_index: int) -> float:
+    """Masse uniforme de l'intervalle élémentaire ``region_index``."""
+    edges = np.asarray(cuts["X"], dtype=float)
+    if region_index < 0 or region_index >= len(edges) - 1:
+        return 0.0
+    return float(
+        max(0.0, min(1.0, edges[region_index + 1]) - max(0.0, edges[region_index]))
+    )

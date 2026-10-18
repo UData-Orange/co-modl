@@ -27,6 +27,8 @@ les parties deviennent creuses, un contraste par partie dégénère en bruit.
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 import pandas as pd
 from khiops.sklearn import KhiopsEncoder
@@ -34,7 +36,10 @@ import warnings
 warnings.filterwarnings("ignore", category=UserWarning, module="khiops")
 
 from .. import config
-from .naive import compute_delta_add, ref_count, weighted_mean_by_ref
+from .naive import (
+    compute_delta_add, ref_count, weighted_mean_by_ref, uniform_interval_mass,
+    cell_means, deltas_with_imputation,
+)
 
 __all__ = [
     "modl_target",
@@ -98,6 +103,8 @@ def modl_cuts(df, target=None) -> dict:
     if target is None:
         target = modl_target(df)
 
+    # Un processus Khiops par appel : le parallélisme est déjà porté par les workers.
+    os.environ["KHIOPS_PROC_NUMBER"] = "1"
     encoder = KhiopsEncoder(
         transform_type_numerical="part_label",
         informative_features_only=False,
@@ -235,7 +242,23 @@ def estimate_simple_comodl(df, cuts) -> float:
     -------
     float
         L'interaction estimée, ou ``nan``.
+
+    Notes
+    -----
+    Sous la référence ``uniform_x``, la moyenne de ``Y`` d'un co-traitement
+    absent d'une partie est remplacée par sa moyenne sur les parties où il est
+    présent (pondérée par la masse uniforme des parties).
     """
+    if config.ESTIMAND_REFERENCE == "uniform_x":
+        regions = list(iter_regions(df, cuts))
+        masses = [uniform_interval_mass(cuts, k) for k in range(len(regions))]
+        deltas = deltas_with_imputation(
+            [cell_means(r) for r in regions], masses
+        )
+        if not np.all(np.isfinite(deltas)) or not np.isclose(sum(masses), 1.0):
+            return np.nan
+        return float(np.dot(deltas, masses) / sum(masses))
+
     deltas, weights = [], []
     for region in iter_regions(df, cuts):
         if len(region) == 0:

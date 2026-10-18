@@ -147,19 +147,20 @@ def compute_dr_individual(df, e_mat, mu_hat, lambda_switch=None, ref=None):
     lambda_switch = (
         config.LAMBDA_SWITCH if lambda_switch is None else lambda_switch
     )
-    ref = config.REF_CELL if ref is None else ref
     cells = config.CO_TREATMENTS
-    ref_col = _CELL_INDEX[ref]
+    uniform_target = ref is None and config.ESTIMAND_REFERENCE == "uniform_x"
+    ref = config.REF_CELL if ref is None else ref
+    ref_col = None if uniform_target else _CELL_INDEX[ref]
 
     c = df["cell"].values
     y = df["Y"].values
-    mask_ref = c == ref
+    mask_ref = np.ones(len(df), dtype=bool) if uniform_target else c == ref
     if mask_ref.sum() == 0:
         raise ValueError("Co-traitement de référence vide.")
 
     cidx = pd.Series(c).map(_CELL_INDEX).values
     e_obs = e_mat[np.arange(len(df)), cidx]
-    e_ref = e_mat[:, ref_col]
+    e_ref = None if uniform_target else e_mat[:, ref_col]
     zeta = (e_obs > lambda_switch).astype(float)
 
     p_dr, p_dr_ind = {}, {}
@@ -167,7 +168,11 @@ def compute_dr_individual(df, e_mat, mu_hat, lambda_switch=None, ref=None):
         mask = c == ab
         mu_ab = mu_hat[ab]
         p_outcome = mu_ab[mask_ref].mean()
-        w = e_ref[mask] / e_obs[mask] * zeta[mask]
+        w = (
+            1.0 / e_obs[mask] * zeta[mask]
+            if uniform_target
+            else e_ref[mask] / e_obs[mask] * zeta[mask]
+        )
         resid = y[mask] - mu_ab[mask]
         correction = np.zeros(len(df))
         if w.sum() > 0:
@@ -243,15 +248,16 @@ def dr_delta_by_region(
     lambda_switch = (
         config.LAMBDA_SWITCH if lambda_switch is None else lambda_switch
     )
-    ref = config.REF_CELL if ref is None else ref
     cells = config.CO_TREATMENTS
-    ref_col = _CELL_INDEX[ref]
+    uniform_target = ref is None and config.ESTIMAND_REFERENCE == "uniform_x"
+    ref = config.REF_CELL if ref is None else ref
+    ref_col = None if uniform_target else _CELL_INDEX[ref]
 
     c = df["cell"].values
     y = df["Y"].values
     cidx = pd.Series(c).map(_CELL_INDEX).values
     e_obs = e_mat[np.arange(len(df)), cidx]
-    e_ref = e_mat[:, ref_col]
+    e_ref = None if uniform_target else e_mat[:, ref_col]
     zeta = (e_obs > lambda_switch).astype(float)
 
     out = {}
@@ -259,7 +265,7 @@ def dr_delta_by_region(
         if region < 0:
             continue
         in_region = labels == region
-        ref_in_region = in_region & (c == ref)
+        ref_in_region = in_region if uniform_target else in_region & (c == ref)
         if ref_in_region.sum() == 0:
             out[region] = np.nan
             continue
@@ -271,7 +277,11 @@ def dr_delta_by_region(
             if selected.sum() == 0:
                 ok = False
                 break
-            w = e_ref[selected] / e_obs[selected] * zeta[selected]
+            w = (
+                1.0 / e_obs[selected] * zeta[selected]
+                if uniform_target
+                else e_ref[selected] / e_obs[selected] * zeta[selected]
+            )
             resid = y[selected] - mu_hat[ab][selected]
             correction = (np.dot(w, resid) / w.sum()) if w.sum() > 0 else 0.0
             p[ab] = outcome_term + correction

@@ -31,6 +31,14 @@ from ..estimators.comodl import fit_grouping_comodl, project_grouping_comodl
 
 logger = logging.getLogger(__name__)
 
+
+def _uniform_truth_mean(truth, lo, hi, n_grid=256):
+    """Moyenne de la vérité sous X uniforme dans un intervalle."""
+    if hi <= lo:
+        return np.nan
+    points = lo + (np.arange(n_grid) + 0.5) * (hi - lo) / n_grid
+    return float(np.mean(eval_func(truth, "delta", points)))
+
 __all__ = [
     "local_rmse_all", "local_proj_all", "evaluate_on_true_zones",
     "project_to_fixed_grid",
@@ -97,11 +105,16 @@ def local_rmse_all(df, cuts, truth, min_n=1, shared=None, dr=None):
     out = {m: np.nan for m in config.LOCAL_METHODS}
 
     regions = []
-    for region in iter_regions(df, cuts):
+    edges = np.asarray(cuts["X"], dtype=float)
+    for region_index, region in enumerate(iter_regions(df, cuts)):
         if len(region) < min_n:
             continue
         counts = counts_from_subframe(region)
-        d_true = eval_func(truth, "delta", region["X"].values).mean()
+        d_true = (
+            _uniform_truth_mean(truth, edges[region_index], edges[region_index + 1])
+            if config.ESTIMAND_REFERENCE == "uniform_x"
+            else eval_func(truth, "delta", region["X"].values).mean()
+        )
         regions.append((counts, float(d_true)))
 
     n_regions = len(regions)
@@ -159,7 +172,13 @@ def local_rmse_all(df, cuts, truth, min_n=1, shared=None, dr=None):
                 if value is None or np.isnan(value):
                     continue
                 sub = df[labels == region_id]
-                d_true = eval_func(truth, "delta", sub["X"].values).mean()
+                d_true = (
+                    _uniform_truth_mean(
+                        truth, edges[region_id], edges[region_id + 1]
+                    )
+                    if config.ESTIMAND_REFERENCE == "uniform_x"
+                    else eval_func(truth, "delta", sub["X"].values).mean()
+                )
                 num += (value - d_true) ** 2
                 den += 1.0
             out["dr_local"] = float(np.sqrt(num / den)) if den > 0 else np.nan
