@@ -1,7 +1,16 @@
 # Répertoire de travail local, à ne pas versionner.
 /orange/
 /etude/
+/sortie_rmse/
 
 # Cache Python
 __pycache__/
 *.py[cod]
+
+# Fichiers de log
+*.log
+
+# Fichiers temporaires
+*.tmp
+*.swp
+# Fichiers de sauvegarde d'éditeurs
