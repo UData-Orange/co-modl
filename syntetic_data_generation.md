@@ -111,7 +111,9 @@ La contrainte sur $c_{ab}$ garantit que $p_{ab}(x)\in[0,1]$. Les polynômes de L
 
 La figure ci-dessous présente un scénario synthétique où l'interaction locale $\delta(x)$ alterne entre synergie et antagonisme sur l'intervalle $[0,1]$, avec une interaction globale nulle.
 
-![Interaction locale théorique $\delta(x)$ et moyennes par intervalle dans un scénario avec $\Delta^{\mathrm{glob}}=0$.](./figures/fig_verite.png)
+![Interaction locale théorique $\delta(x)$ et moyennes par intervalle dans un scénario avec $\Delta^{\mathrm{glob}}=0$.](./images/fig_verite.png)
+
+**Légende —** La courbe rouge représente l’interaction locale théorique $\delta(x)$ ; les barres roses indiquent sa moyenne dans chacune des dix zones. La ligne noire en pointillés correspond à l’absence d’interaction ($\delta=0$).
 
 La distribution de $X$ au sein de chaque paire de traitement $(a,b)$ est influencée, sur cette grille, par un mélange :
 
@@ -123,7 +125,9 @@ Pour chaque individu, une zone $z_i$ est d'abord tirée uniformément (cf. figur
 
 $$Y_i \sim \mathrm{Bernoulli}\left(p_{A_iB_i}(X_i)\right).$$
 
-![Distribution de la covariable $X$ dans les quatre paires pour une intensité de shift $\lambda_{ab}=1.0$.](./figures/fig_imbalance_bars.png)
+![Distribution de la covariable $X$ dans les quatre paires pour une intensité de shift $\lambda_{ab}=1.0$.](./images/fig_imbalance_bars.png)
+
+**Légende —** Chaque panneau correspond à une paire de traitement $C_{ab}$. La ligne bleue en pointillés représente la distribution uniforme ($\lambda=0$) ; les barres rouges montrent la distribution biaisée moyenne ($\lambda=1$) par zone, et les moustaches indiquent l’écart-type entre tirages.
 
 ### Configurations générées
 
