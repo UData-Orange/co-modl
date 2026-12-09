@@ -1,6 +1,6 @@
 # Matériel complémentaire — CO-MODL
 
-Ce document complète l'article *« Estimation de l'interaction additive causale sous covariate shift : une approche bayésienne »* (`article.tex`). Il reprend en détail les éléments qui ont été résumés ou retirés de la version soumise (limite de 8 pages) : le cadre causal complet, un exemple numérique du critère **CO-MODL**, ainsi que le protocole complet de génération des données synthétiques avec les figures associées.
+Ce document complète l'article *« Estimation de l'interaction additive causale sous covariate shift : une approche bayésienne »* (`article_finalV2.tex`). Il reprend en détail les éléments qui ont été résumés ou retirés de la version soumise (limite de 8 pages) : le cadre causal complet, un exemple numérique du critère **CO-MODL**, ainsi que le protocole expérimental complet (génération, estimateurs et métriques) avec les figures associées. Le code source est disponible à l'adresse <https://github.com/UData-Orange/co-modl/>.
 
 ## 1. Cadre du problème (version complète)
 
@@ -111,9 +111,7 @@ La contrainte sur $c_{ab}$ garantit que $p_{ab}(x)\in[0,1]$. Les polynômes de L
 
 La figure ci-dessous présente un scénario synthétique où l'interaction locale $\delta(x)$ alterne entre synergie et antagonisme sur l'intervalle $[0,1]$, avec une interaction globale nulle.
 
-![Interaction locale théorique $\delta(x)$ et moyennes par intervalle dans un scénario avec $\Delta^{\mathrm{glob}}=0$.](./images/fig_verite.png)
-
-**Légende —** La courbe rouge représente l’interaction locale théorique $\delta(x)$ ; les barres roses indiquent sa moyenne dans chacune des dix zones. La ligne noire en pointillés correspond à l’absence d’interaction ($\delta=0$).
+![Interaction locale théorique $\delta(x)$ et moyennes par intervalle dans un scénario avec $\Delta^{\mathrm{glob}}=0$.](./figures/fig_verite.png)
 
 La distribution de $X$ au sein de chaque paire de traitement $(a,b)$ est influencée, sur cette grille, par un mélange :
 
@@ -125,15 +123,53 @@ Pour chaque individu, une zone $z_i$ est d'abord tirée uniformément (cf. figur
 
 $$Y_i \sim \mathrm{Bernoulli}\left(p_{A_iB_i}(X_i)\right).$$
 
-![Distribution de la covariable $X$ dans les quatre paires pour une intensité de shift $\lambda_{ab}=1.0$.](./images/fig_imbalance_bars.png)
-
-**Légende —** Chaque panneau correspond à une paire de traitement $C_{ab}$. La ligne bleue en pointillés représente la distribution uniforme ($\lambda=0$) ; les barres rouges montrent la distribution biaisée moyenne ($\lambda=1$) par zone, et les moustaches indiquent l’écart-type entre tirages.
+![Distribution de la covariable $X$ dans les quatre paires pour une intensité de shift $\lambda_{ab}=1.0$.](./figures/fig_imbalance_bars.png)
 
 ### Configurations générées
 
 Une configuration croise $\Delta_{\mathrm{cible}}\in\{0;0.1\}$ et $(\lambda_{00},\lambda_{10},\lambda_{01},\lambda_{11})\in\{0;0.5;1\}^4$, soit $162$ configurations. Chacune est répliquée $S=50$ fois avec une population de $N=100000$ individus, les fonctions de réponse et les densités étant retirées à chaque réplication.
 
 Les courbes sont tracées en fonction de $\lambda_{\mathrm{global}}=\frac14\sum_{ab}\lambda_{ab}$ : chaque point est la moyenne de la métrique sur les vecteurs d'intensités de même $\lambda_{\mathrm{global}}$.
+
+## 4. Protocole expérimental — détails des méthodes et métriques
+
+### 4.1 Estimateurs comparés
+
+Cinq approches sont comparées pour l'estimation de $\Delta^{\mathrm{glob}}$.
+
+1. **Estimateur naïf non ajusté** :
+
+   $$\widehat{\Delta}_{\mathrm{u}} = \widehat{p}^{\,\mathrm{u}}_{11} - \widehat{p}^{\,\mathrm{u}}_{10} - \widehat{p}^{\,\mathrm{u}}_{01} + \widehat{p}^{\,\mathrm{u}}_{00}, \qquad
+   \widehat{p}^{\,\mathrm{u}}_{ab} = \frac{1}{|C_{ab}|} \sum_{i\in C_{ab}} Y_i.$$
+
+2. **Homogénéisation par rééchantillonnage** : la variable $X$ est stratifiée si, pour deux paires de traitement, la différence moyenne standardisée ($\mathrm{SMD}$) ou l'écart de Kolmogorov--Smirnov ($\mathrm{KS}$) dépasse $0.1$ :
+
+   $$\mathrm{SMD}(C_i,C_{i'}) = \frac{|\bar{X}^{(i)} - \bar{X}^{(i')}|}{\sqrt{(\hat{\sigma}^{(i)2} + \hat{\sigma}^{(i')2})/2}}, \qquad
+   \mathrm{KS}(C_i,C_{i'}) = \sup_x |F^{(i)}(x) - F^{(i')}(x)|.$$
+
+   Après rééquilibrage par tirage avec remise dans les strates, le contraste est
+   $\widehat{\Delta}_{\mathrm{homo}} = \bar{Y}_{11} - \bar{Y}_{10} - \bar{Y}_{01} + \bar{Y}_{00}$.
+
+3. **Estimateur doublement robuste (DR)** \cite{saito2019doubly} : il combine un modèle de propension et une régression de la réponse, et converge dès lors que l'un des deux modèles est correctement spécifié :
+
+   $$\widehat{\Delta}_{\mathrm{DR}} = \widehat{p}^{\,\mathrm{DR}}_{11} - \widehat{p}^{\,\mathrm{DR}}_{10} - \widehat{p}^{\,\mathrm{DR}}_{01} + \widehat{p}^{\,\mathrm{DR}}_{00}.$$
+
+4. **Modèle simple \comodl{}** : discrétisation standard par région, sans regroupement des paires de traitement.
+
+5. **Modèle hiérarchique complet \comodl{}** : combinaison du regroupement spatial, du partitionnement intra-région et du regroupement des paires de traitement.
+
+### 4.2 Métriques d'évaluation
+
+Sur $S$ réplications, la **RMSE globale** mesure la précision de l'estimand agrégé :
+
+$$\mathrm{RMSE} = \sqrt{\frac{1}{S} \sum_{s=1}^{S} \left( \widehat{\Delta}^{(s)} - \Delta_{\mathrm{true}}^{(s)} \right)^2}.$$
+
+Le **taux d'erreur de signe local** évalue la fidélité du signe du delta d'interaction sur les $R$ parties :
+
+$$\mathrm{SignErr} = \frac{1}{R} \sum_{z=1}^{R} \mathbf{1}\{ \widehat{s}_z \neq s_z \}, \qquad
+\widehat{s}_z, s_z \in \{-, 0, +\},$$
+
+où le signe est nul lorsque l'intervalle de confiance contient zéro.
 
 ## Référence
 
